@@ -1,35 +1,66 @@
 # survival-outcomes-kit
 
-Kit em Python para análises de sobrevivência orientadas a negócio, com foco em uso prático para **retorno**, **cancelamento**, **churn**, **reativação** ou qualquer outro evento temporal binário.
+Biblioteca Python para análise de sobrevivência aplicada a problemas de negócio, como churn, cancelamento, recompra, reativação ou qualquer evento binário ao longo do tempo.
 
-A proposta é separar a parte realmente reaproveitável da análise em funções genéricas, para que o mesmo pacote funcione em contextos diferentes sem ficar preso à linguagem de "retorno".
+O pacote fornece funções reutilizáveis para análise exploratória e interpretação de modelos de sobrevivência, com foco em clareza analítica e padronização de workflows.
 
-## O que o pacote cobre
+---
 
-- Kaplan–Meier geral
-- Kaplan–Meier estratificado por variável categórica ou booleana
-- opção de gráfico adicional de **probabilidade remanescente** (`show_remaining_prob=False` por padrão)
-- fallback automático para gráfico geral quando `breakdown=None`
-- tabela de variáveis ordenadas por impacto via Cox Proportional Hazards
-- auditoria das variáveis removidas por constância, raridade, separação e colinearidade
-- relatório de horizonte observado por nível de variável
-- nomenclatura genérica para diferentes objetivos de negócio
+## Principais funcionalidades
 
-## Estrutura sugerida do repositório
+- Kaplan–Meier (geral e estratificado)
+- Comparação entre grupos com teste log-rank
+- Probabilidade acumulada de ocorrência do evento
+- Probabilidade remanescente (opcional)
+- Modelo de Cox Proportional Hazards
+- Tabela de variáveis ordenadas por impacto (hazard ratio)
+- Auditoria automática de variáveis:
+  - constância
+  - raridade
+  - separação perfeita
+  - colinearidade
+- Relatório de horizonte observado por segmento
 
-```text
-survival-outcomes-kit/
-├── README.md
-├── requirements.txt
-├── src/
-│   └── survival_outcomes_kit/
-│       ├── __init__.py
-│       └── analysis.py
-├── examples/
-│   └── basic_usage.py
-└── tests/
-    └── test_smoke.py
+---
+
+## Estrutura esperada do dataframe
+
+O pacote assume um dataframe com, no mínimo, duas colunas obrigatórias:
+
+### 1. Coluna de duração (`duration_col`)
+- Tipo: numérico
+- Representa o tempo até o evento ou censura
+- Exemplo: dias desde compra, dias desde assinatura
+
+### 2. Coluna de evento (`event_col`)
+- Tipo: binário (0 ou 1)
+- 1 → evento ocorreu  
+- 0 → censurado (evento ainda não ocorreu até o último ponto observado)
+
+### Exemplo
+
+```python
+df = pd.DataFrame({
+    "intervalo_dias": [10, 20, 30, 40],
+    "tem_evento": [1, 0, 1, 0],
+})
 ```
+
+---
+
+## Colunas opcionais
+
+### Variáveis explicativas
+- Numéricas, booleanas ou categóricas
+- Usadas no modelo de Cox
+- Categóricas são automaticamente transformadas em dummies
+
+### Coluna de segmentação (`breakdown`)
+- Usada em análises estratificadas
+- Deve ser categórica ou booleana
+- Exemplo: canal, região, tipo de cliente
+
+---
 
 ## Instalação
 
@@ -37,51 +68,33 @@ survival-outcomes-kit/
 pip install -r requirements.txt
 ```
 
-Ou em modo editável:
+---
 
-```bash
-pip install -e .
-```
-
-## Dependências
-
-- pandas
-- numpy
-- matplotlib
-- scipy
-- statsmodels
-
-## Exemplo rápido
+## Exemplo de uso
 
 ```python
 from survival_outcomes_kit.analysis import (
     km_stratified_report,
     fit_cox_impact_model,
-    horizon_by_segment_report,
 )
 
-# 1) Kaplan-Meier geral
+# Kaplan–Meier geral
 km_stratified_report(
     df=df,
     duration_col="intervalo_dias",
     event_col="tem_evento",
-    event_label="evento",
-    time_label="Dias desde a origem"
 )
 
-# 2) Kaplan-Meier estratificado
+# Kaplan–Meier por grupo
 km_stratified_report(
     df=df,
     breakdown="sales_channel",
     duration_col="intervalo_dias",
     event_col="tem_evento",
-    event_label="retorno",
-    time_label="Dias desde a compra",
     show_remaining_prob=True,
-    threshold=0.05,
 )
 
-# 3) Cox + tabela de impacto
+# Modelo de Cox
 cox_output = fit_cox_impact_model(
     df=df,
     duration_col="intervalo_dias",
@@ -89,69 +102,34 @@ cox_output = fit_cox_impact_model(
 )
 
 impact_table = cox_output["impact_table"]
-print(impact_table.head())
-
-# 4) Horizonte observado por segmento
-report = horizon_by_segment_report(
-    df=df,
-    duration_col="intervalo_dias",
-    event_col="tem_evento",
-    min_horizon=365,
-)
 ```
 
-## Filosofia de design
+---
 
-### 1. Linguagem genérica
-Evitar nomes presos ao caso de uso. Em vez de `prob_retorno`, a API expõe `cumulative_event_probability`, enquanto os labels visuais podem ser customizados com `event_label="retorno"`, `event_label="cancelamento"`, `event_label="churn"` etc.
+## Interpretação
 
-### 2. Breakdown opcional
-A função principal de Kaplan–Meier aceita `breakdown=None`. Nesse caso, gera um gráfico geral, sem exigir uma coluna categórica.
+- `hazard_ratio > 1` → maior risco instantâneo de ocorrência do evento  
+- `hazard_ratio < 1` → menor risco instantâneo  
 
-### 3. Probabilidade remanescente opcional
-O gráfico de probabilidade remanescente é útil, mas nem sempre necessário. Por isso, `show_remaining_prob=False` é o padrão.
+A interpretação depende do significado do evento:
 
-### 4. Saída reutilizável
-As funções retornam dataframes e metadados, não apenas plots. Isso facilita integração com notebooks, scripts, APIs e pipelines.
+- Retorno → “retorna mais rápido”
+- Cancelamento → “cancela mais rápido”
+- Churn → “abandona mais rápido”
 
-## Funções principais
+---
 
-### `km_stratified_report(...)`
-Função principal para análise visual de Kaplan–Meier.
+## Design
 
-Principais comportamentos:
-- se `breakdown=None`, gera **KM geral**
-- se `breakdown` for informado, gera **KM por grupo**
-- se `show_remaining_prob=True`, adiciona o segundo gráfico
-- calcula log-rank global quando houver múltiplos grupos
-- retorna tabelas úteis para reaproveitamento
+- API genérica (não dependente de um único caso de uso)
+- Funções retornam dataframes além de plots
+- Componentes reutilizáveis para análise exploratória e modelagem
 
-### `fit_cox_impact_model(...)`
-Ajusta um modelo de Cox PH e devolve:
-- objeto do modelo
-- objeto do resultado
-- tabela de impactos ordenada
-- dataframe modelado
-- colunas finais utilizadas
-- auditoria de remoções
+---
 
-### `horizon_by_segment_report(...)`
-Mostra níveis de variáveis categóricas cujo histórico observado ainda não alcança um horizonte mínimo.
+## Próximos passos
 
-## Exemplo de interpretação
-
-- `hazard_ratio > 1`: maior risco instantâneo de ocorrência do evento
-- `hazard_ratio < 1`: menor risco instantâneo de ocorrência do evento
-- em "retorno", isso pode significar "retorna antes"
-- em "cancelamento", isso pode significar "cancela antes"
-
-Por isso a interpretação textual deve sempre considerar o significado de `event_col` no caso de uso.
-
-## Próximos passos recomendados
-
-- adicionar `pyproject.toml`
-- adicionar testes unitários para KM, log-rank e limpeza de variáveis
-- separar módulo de predição (`predict_survival_probability`, `predict_conditional_event_probability`)
-- documentar exemplos por caso de uso: retorno, churn, cancelamento
-
-"# survival-outcomes-kit" 
+- Empacotamento via `pyproject.toml`
+- Testes unitários
+- Módulo de predição de sobrevivência
+- Exemplos por caso de uso
