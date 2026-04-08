@@ -125,11 +125,3 @@ A interpretação depende do significado do evento:
 - Funções retornam dataframes além de plots
 - Componentes reutilizáveis para análise exploratória e modelagem
 
----
-
-## Próximos passos
-
-- Empacotamento via `pyproject.toml`
-- Testes unitários
-- Módulo de predição de sobrevivência
-- Exemplos por caso de uso
