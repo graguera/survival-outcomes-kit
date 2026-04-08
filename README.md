@@ -65,7 +65,17 @@ df = pd.DataFrame({
 ## Instalação
 
 ```bash
-pip install -r requirements.txt
+pip install git+https://github.com/graguera/survival-outcomes-kit.git
+```
+
+```python
+from survival_outcomes_kit.analysis import (
+    kaplan_meier_curve,
+    km_stratified_report,
+    fit_cox_impact_model,
+    variables_impact_table,
+    horizon_by_segment_report,
+)
 ```
 
 ---
